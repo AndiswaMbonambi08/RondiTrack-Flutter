@@ -1,0 +1,84 @@
+﻿name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4.2.2
+
+      - uses: actions/setup-java@v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2.18.0
+        with:
+          channel: stable
+          flutter-version: '3.47.7'
+          cache: true
+
+      - name: Secrets to the runner temp folder
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          FIREBASE_STAGING_JSON: ${{ secrets.FIREBASE_STAGING_JSON }}
+          FIREBASE_PROD_JSON: ${{ secrets.FIREBASE_PROD_JSON }}
+          APPDIST_SERVICE_ACCOUNT: ${{ secrets.APPDIST_SERVICE_ACCOUNT }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/keys/upload.jks"
+          printf '%s' "$APPDIST_SERVICE_ACCOUNT" > "$RUNNER_TEMP/keys/appdist.json"
+          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=upload\nstoreFile=%s\n' \
+            "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" "$RUNNER_TEMP/keys/upload.jks" > android/key.properties
+          printf '%s' "$FIREBASE_STAGING_JSON" > config/firebase.staging.json
+          printf '%s' "$FIREBASE_PROD_JSON" > config/firebase.prod.json
+
+      - run: flutter pub get
+      - run: dart run build_runner build
+
+      - name: Build, sign and verify
+        shell: pwsh
+        run: ./tool/release.ps1 -Tag "${{ github.ref_name }}"
+
+      - name: Symbols to Sentry
+        shell: bash
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          export SENTRY_RELEASE="za.co.andiswa.ronditrack.staging@${VERSION}+${GITHUB_RUN_NUMBER}"
+          export SENTRY_DIST="${GITHUB_RUN_NUMBER}"
+          dart run sentry_dart_plugin --sentry-define=symbols_path=build/symbols/staging
+
+      - name: Staging APK to App Distribution
+        shell: bash
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS_FILE: ${{ runner.temp }}/keys/appdist.json
+          APP_ID: ${{ vars.FIREBASE_STAGING_APP_ID }}
+          GROUPS_LIST: ${{ vars.APPDIST_GROUPS }}
+          FT_VERSION: ${{ vars.FIREBASE_TOOLS_VERSION }}
+        run: |
+          export GOOGLE_APPLICATION_CREDENTIALS="$GOOGLE_APPLICATION_CREDENTIALS_FILE"
+          npx --yes "firebase-tools@${FT_VERSION}" appdistribution:distribute dist/ronditrack-staging-*.apk \
+            --app "$APP_ID" --groups "$GROUPS_LIST"
+
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: release-${{ github.ref_name }}
+          path: |
+            mobile/dist
+            mobile/build/symbols
+
