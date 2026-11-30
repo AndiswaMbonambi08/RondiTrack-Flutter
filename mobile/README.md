@@ -332,3 +332,8 @@ API commit: 49d043f42570aaca83120ed6841585e4b3d03335
 4. **Contributions list.** `GET /api/v1/stokvels/{id}/contribution-history`: pageSize default 25, largest 100; the end marker is an empty nextPageToken. Filters: member, from, to, sort, plus cycleId and status from the backend PR. from and to are UTC instants with a zone, from included and to excluded; a date without a time is 400. A token only works with the filters it came from.
 5. **Forms.** 400 errors are `errors: { field: [messages] }` in camelCase. Pay sends `amountInCents` (integer cents). Create stokvel sends `contributionAmount` as a rand JSON number today; the backend PR adds cents. Neither body has a date.
 6. **Personal data.** Proofs of payment are never downloaded or cached (the API sends them private, no-store). No ID numbers or bank details exist in the API. Names and amounts are cached in Drift only, Android backup is off, and sign-out empties the database.
+
+### Dependency overrides
+Held back because the newest version was under two weeks old on 2026-11-30.
+- _flutterfire_internals, firebase_core_platform_interface, firebase_core_web, firebase_messaging_platform_interface, firebase_messaging_web: remove from 2026-12-01
+- dbus, image_picker_ios: remove from 2026-12-03

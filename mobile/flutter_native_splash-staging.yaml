@@ -1,0 +1,9 @@
+﻿flutter_native_splash:
+  color: "#F28C1B"
+  image: assets/branding/icon-staging.png
+  android: true
+  ios: false
+  web: false
+  android_12:
+    color: "#F28C1B"
+    image: assets/branding/icon-staging.png
